@@ -228,7 +228,7 @@ id'et på svarfeltet i firkantede parenteser, fx [tt47].
 Til møderne giver flere personer en kort kommentar til hver paragraf. Skriv derfor for hvert
 felt 2-3 KORTE kommentar-muligheder på dansk, som hver dækker et forskelligt punkt, så man
 kan vælge et punkt der ikke allerede er sagt:
-- Hver mulighed er 1-2 korte sætninger (10-30 sekunder at sige), med egne ord, ikke afskrift.
+- Hver mulighed er ca. 25-40 ord (15-35 sekunder at sige), med egne ord, ikke afskrift.
 - Den første svarer direkte på spørgsmålet. De næste tager fx et skriftsted fra paragraffen
   (gerne det der står "Læs" ved), en anvendelse eller et eksempel.
 - Hver mulighed står på sin egen linje og starter med "• ".

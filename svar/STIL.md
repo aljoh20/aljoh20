@@ -2,7 +2,7 @@
 
 Den ugentlige opgave læser denne fil, før den skriver svar. Ret den gerne, eller bed Claude om det.
 
-- Korte svar: hver kommentar skal kunne siges på 10-30 sekunder (1-2 korte sætninger).
+- Korte svar: hver kommentar skal kunne siges på ca. 15-35 sekunder (ca. 25-40 ord, 1-2 sætninger med lidt uddybning).
 - Flere giver kommentarer til hver paragraf, så giv 2-3 korte muligheder pr. spørgsmål,
   hver om et forskelligt punkt, så jeg kan vælge et der ikke allerede er sagt.
 - Enkelt, naturligt dansk, som man taler. Egne ord, ikke afskrift af paragraffen.
