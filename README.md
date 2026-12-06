@@ -53,6 +53,23 @@ Alle visningskommandoer tager `--json` og `-n ANTAL`. Kør `python3 jwlib.py BAC
 echo "alias jw='python3 ~/aljoh20/jwlib.py ~/storage/downloads/UserDataBackup*.jwlibrary'" >> ~/.bashrc
 ```
 
+## jwsvar – svar til Vagttårnsstudiet
+
+`jwsvar.py` henter ugens studieartikel fra wol.jw.org (spørgsmål og paragraffer) og
+lader Claude skrive korte forslag til kommentarer: 2-4 sætninger pr. spørgsmål med skriftsted.
+
+```sh
+pip install anthropic                     # én gang
+export ANTHROPIC_API_KEY=din-nøgle        # fra console.anthropic.com
+python3 jwsvar.py                         # denne uge
+python3 jwsvar.py --dato 2026-12-13       # en anden uge
+python3 jwsvar.py --ud svar.md            # gem i en fil
+python3 jwsvar.py --kun-spørgsmål         # bare artiklen, ingen AI og ingen nøgle
+```
+
+Svarene er forslag. Læs paragraffen selv, og sig kommentaren med dine egne ord.
+Færdige svar ligger i mappen `svar/`.
+
 ## Tests
 ```sh
 python3 -m unittest discover -s tests
