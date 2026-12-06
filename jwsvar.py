@@ -1,26 +1,37 @@
 #!/usr/bin/env python3
-"""jwsvar – hent ugens Vagttårnsstudie fra wol.jw.org og lav forslag til svar.
+"""jwsvar – svar til Vagttårnsstudiet, direkte ind i JW Library.
+
+Henter ugens studieartikel fra wol.jw.org, lader Claude skrive korte forslag
+til kommentarer og kan lægge dem ind i svarfelterne i en JW Library-backup.
+Den nye backup gendanner du i appen, og så står svarene i de gule felter.
 
 Eksempler:
-    python3 jwsvar.py                    # denne uges artikel, med svar fra Claude
-    python3 jwsvar.py --dato 2026-12-13  # artiklen for ugen med den dato
-    python3 jwsvar.py --kun-spørgsmål    # bare spørgsmål og paragraffer (ingen AI)
-    python3 jwsvar.py --ud svar.md       # gem svarene i en fil
+    python3 jwsvar.py                                  # vis svar for denne uge
+    python3 jwsvar.py --backup min.jwlibrary           # læg svarene ind i appen
+    python3 jwsvar.py --dato 2026-12-13 --backup min.jwlibrary
+    python3 jwsvar.py --kun-spørgsmål                  # kun artiklen, ingen AI
+    python3 jwsvar.py --svar-fil svar.json --backup min.jwlibrary  # færdige svar
 
-Svarene laves med Claude (Anthropic API). Det kræver pakken `anthropic`
-(pip install anthropic) og en API-nøgle i ANTHROPIC_API_KEY.
-Uden nøgle kan du stadig bruge --kun-spørgsmål.
+Kræver pakken `anthropic` (pip install anthropic) og en API-nøgle i
+ANTHROPIC_API_KEY – undtagen med --kun-spørgsmål og --svar-fil.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
+import json
 import os
 import re
+import shutil
+import sqlite3
 import sys
+import tempfile
 import urllib.request
+import zipfile
+from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Optional
@@ -28,6 +39,8 @@ from typing import Optional
 WOL = "https://wol.jw.org"
 SPROG = "da/wol/{side}/r9/lp-d"  # dansk
 MODEL = "claude-opus-5-5"
+MÅNEDER = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august",
+           "september", "oktober", "november", "december"]
 
 
 # --------------------------------------------------------------------------
@@ -61,8 +74,8 @@ def find_artikel_url(uge_html: str) -> str:
 
 @dataclass
 class Spørgsmål:
-    pid: str
     tekst: str
+    felt: Optional[str] = None          # id på svarfeltet i appen, fx "tt47"
     paragraffer: list = field(default_factory=list)
 
 
@@ -73,8 +86,14 @@ class Artikel:
     uge: str = ""
     sange: list = field(default_factory=list)
     spørgsmål: list = field(default_factory=list)
+    ramme_titel: str = ""
     gennemgang: list = field(default_factory=list)  # spørgsmål i rammen til sidst
     url: str = ""
+    dokument: Optional[int] = None      # MEPS-dokument-id, fx 2026566
+    udgave: Optional[int] = None        # IssueTagNumber, fx 20260900
+
+    def alle_felter(self) -> list:
+        return [s for s in self.spørgsmål + self.gennemgang if s.felt]
 
 
 class _Parser(HTMLParser):
@@ -83,7 +102,7 @@ class _Parser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.i_artikel = 0
-        self.blokke: list = []   # (tag, attrs, tekst)
+        self.blokke: list = []   # [tag, attrs, tekstdele]
         self._stak: list = []
 
     def handle_starttag(self, tag, attrs):
@@ -92,11 +111,12 @@ class _Parser(HTMLParser):
             self.i_artikel += 1
         if not self.i_artikel:
             return
-        if "data-pid" in a and tag in ("p", "h1", "h2", "h3", "div"):
+        if tag == "textarea" and self._stak:
+            self._stak[-1][1]["_felt"] = a.get("id")
+        elif "data-pid" in a and tag in ("p", "h1", "h2", "h3", "div"):
             self._stak.append([tag, a, []])
             self.blokke.append(self._stak[-1])
-        elif tag == "h2" and not self._stak:
-            # rammens overskrift har ingen data-pid
+        elif tag == "h2" and not self._stak:  # rammens overskrift har ingen data-pid
             self._stak.append([tag, a, []])
             self.blokke.append(self._stak[-1])
 
@@ -115,16 +135,27 @@ def _ren(t: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(t)).strip()
 
 
+def _udgave(side: str) -> Optional[int]:
+    m = re.search(r"vagttårnet-(\d{4})/studieudgave/([a-zæøå]+)", html.unescape(side))
+    if m and m.group(2) in MÅNEDER:
+        return int(m.group(1)) * 10000 + (MÅNEDER.index(m.group(2)) + 1) * 100
+    return None
+
+
 def parse_artikel(side: str, url: str = "") -> Artikel:
     p = _Parser()
     p.feed(side)
     blokke = [(tag, a, _ren("".join(t))) for tag, a, t in p.blokke]
-    art = Artikel(url=url)
+    art = Artikel(url=url, udgave=_udgave(side))
+    m = re.search(r"/wol/d/[^/]+/[^/]+/(\d+)", url) or re.search(r"docId-(\d+)", side)
+    if m:
+        art.dokument = int(m.group(1))
     spm: dict = {}
     i_ramme = False
     for n, (tag, a, tekst) in enumerate(blokke):
         klasse = a.get("class", "") or ""
-        næste_er_svarfelt = n + 1 < len(blokke) and "gen-field" in (blokke[n + 1][1].get("class") or "")
+        næste = blokke[n + 1][1] if n + 1 < len(blokke) else {}
+        felt = næste.get("_felt") if "gen-field" in (næste.get("class") or "") else None
         if tag == "h1":
             art.titel = tekst
         elif "themeScrp" in klasse:
@@ -135,19 +166,17 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
             art.sange.append("Sang nr." + tekst[len("SANG NR."):])
         elif "boxTtl" in klasse:
             i_ramme = True
-            art.gennemgang.append(tekst)
+            art.ramme_titel = tekst
         elif "qu" in klasse.split():
-            s = Spørgsmål(a["data-pid"], tekst)
+            s = Spørgsmål(tekst, felt)
             spm[a["data-pid"]] = s
             art.spørgsmål.append(s)
         elif a.get("data-rel-pid"):
             for rel in re.findall(r"\d+", a["data-rel-pid"]):
                 if rel in spm:
                     spm[rel].paragraffer.append(tekst)
-        elif i_ramme and næste_er_svarfelt and tag == "p":
-            art.gennemgang.append(tekst)
-    if len(art.gennemgang) < 2:  # første element er rammens titel
-        art.gennemgang = []
+        elif i_ramme and felt and tag == "p":
+            art.gennemgang.append(Spørgsmål(tekst, felt))
     if not art.spørgsmål:
         raise RuntimeError("Fandt ingen studiespørgsmål i artiklen.")
     return art
@@ -157,18 +186,29 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
 # Udskrift
 # --------------------------------------------------------------------------
 
-def som_tekst(art: Artikel) -> str:
-    ud = [f"# {art.titel}", f"*{art.tema}*", " · ".join(art.sange), ""]
-    if art.uge:
-        ud.insert(0, art.uge)
+def som_tekst(art: Artikel, felter: bool = False) -> str:
+    """Artiklen som Markdown. Med felter=True står feltets id ved hvert spørgsmål."""
+    def ov(s):
+        return f"[{s.felt}] {s.tekst}" if felter and s.felt else s.tekst
+    ud = [art.uge, f"# {art.titel}", f"*{art.tema}*", " · ".join(art.sange), ""]
     for s in art.spørgsmål:
-        ud += [f"## {s.tekst}", ""]
+        ud += [f"## {ov(s)}", ""]
         for par in s.paragraffer:
             ud += [par, ""]
     if art.gennemgang:
-        ud += [f"## {art.gennemgang[0]}", ""]
-        ud += [f"- {g}" for g in art.gennemgang[1:]]
-    return "\n".join(ud).rstrip() + "\n"
+        ud += [f"## {art.ramme_titel}", ""]
+        ud += [f"- {ov(g)}" for g in art.gennemgang]
+    return "\n".join(ud).strip() + "\n"
+
+
+def svar_som_markdown(art: Artikel, svar: dict) -> str:
+    ud = [f"# {art.titel}", f"*{art.tema}*", ""]
+    for s in art.spørgsmål:
+        ud += [f"**{s.tekst}**", svar.get(s.felt, "(intet svar)"), ""]
+    if art.gennemgang:
+        ud += [f"### {art.ramme_titel}", ""]
+        ud += [f"- **{g.tekst}** {svar.get(g.felt, '')}" for g in art.gennemgang]
+    return "\n".join(ud).strip() + "\n"
 
 
 # --------------------------------------------------------------------------
@@ -177,46 +217,160 @@ def som_tekst(art: Artikel) -> str:
 
 SYSTEM = """Du hjælper et af Jehovas Vidner med at forberede kommentarer til Vagttårnsstudiet.
 
-For hvert studiespørgsmål skriver du et kort forslag til en kommentar på dansk:
-- Svar på spørgsmålet ud fra den tilhørende paragraf, med egne ord (ikke afskrift).
+Du får artiklen med studiespørgsmål og paragraffer. Hvert spørgsmål står med
+id'et på svarfeltet i firkantede parenteser, fx [tt47].
+
+For hvert spørgsmål skriver du et kort forslag til en kommentar på dansk:
+- Svar ud fra den tilhørende paragraf, med egne ord (ikke afskrift).
 - 2-4 sætninger, så det kan siges på ca. 30 sekunder.
 - Nævn gerne et skriftsted fra paragraffen i parentes, især når der står "Læs".
-- Hvis spørgsmålet har (a) og (b), så svar på hver del for sig.
-- Til spørgsmålene i rammen til sidst (gennemgang) giver du ét kort svar hver.
+- Har spørgsmålet (a) og (b), så skriv "(a) ..." og "(b) ..." i samme svar.
+- Til spørgsmålene i rammen til sidst giver du ét kort svar hver (1-2 sætninger).
+- Ren tekst uden Markdown, for svaret skal stå i et tekstfelt i appen.
 
-Brug dette format i Markdown og intet andet:
+Giv et svar for hvert eneste felt-id."""
 
-**<spørgsmålet>**
-<svar>
+SKEMA = {
+    "type": "object",
+    "properties": {
+        "svar": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"felt": {"type": "string"}, "svar": {"type": "string"}},
+                "required": ["felt", "svar"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["svar"],
+    "additionalProperties": False,
+}
 
-Start med en overskrift med artiklens titel og temaskriftsted."""
 
-
-def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium") -> str:
+def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium") -> dict:
+    """Returnerer {felt-id: svar}."""
     try:
         import anthropic
     except ImportError:
         raise RuntimeError("Pakken 'anthropic' mangler. Installér den med: pip install anthropic")
 
+    print("Claude skriver svarene …", file=sys.stderr)
     client = anthropic.Anthropic()
     with client.beta.messages.stream(
         model=model,
         max_tokens=16000,
         system=SYSTEM,
-        output_config={"effort": effort},
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": SKEMA}},
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
-        messages=[{"role": "user", "content": som_tekst(art)}],
+        messages=[{"role": "user", "content": som_tekst(art, felter=True)}],
     ) as stream:
-        for tekst in stream.text_stream:
-            print(tekst, end="", flush=True)
-        svar = stream.get_final_message()
-    print()
-    if svar.stop_reason == "refusal":
+        besked = stream.get_final_message()
+    if besked.stop_reason == "refusal":
         raise RuntimeError("Claude afviste at svare på denne artikel.")
-    if svar.stop_reason == "max_tokens":
-        print("(Advarsel: svaret blev afkortet)", file=sys.stderr)
-    return "".join(b.text for b in svar.content if b.type == "text")
+    if besked.stop_reason == "max_tokens":
+        raise RuntimeError("Svaret blev afkortet – prøv igen.")
+    tekst = "".join(b.text for b in besked.content if b.type == "text")
+    data = json.loads(tekst)
+    return {s["felt"]: s["svar"].strip() for s in data["svar"]}
+
+
+# --------------------------------------------------------------------------
+# Skriv svarene ind i en JW Library-backup
+# --------------------------------------------------------------------------
+
+def _tidsstempel() -> str:
+    return dt.datetime.now().astimezone().replace(microsecond=0).isoformat()
+
+
+def _sprog(db: sqlite3.Connection) -> int:
+    """Find sprog-id (MepsLanguage) ud fra de publikationer der allerede er i backuppen."""
+    rækker = db.execute(
+        "SELECT MepsLanguage, COUNT(*) FROM Location WHERE MepsLanguage IS NOT NULL "
+        "AND KeySymbol IN ('w', 'nwtsty', 'nwt', 'mwb', 'lff', 'bh') GROUP BY MepsLanguage").fetchall()
+    if not rækker:
+        rækker = db.execute("SELECT MepsLanguage, COUNT(*) FROM Location "
+                            "WHERE MepsLanguage IS NOT NULL GROUP BY MepsLanguage").fetchall()
+    if not rækker:
+        raise RuntimeError(
+            "Kan ikke se hvilket sprog din app bruger. Åbn artiklen i JW Library, skriv et "
+            "bogstav i det første svarfelt, lav en ny backup og prøv igen.")
+    return Counter({r[0]: r[1] for r in rækker}).most_common(1)[0][0]
+
+
+def _find_sted(db: sqlite3.Connection, art: Artikel) -> int:
+    # Findes artiklen allerede i backuppen (fx fordi du har skrevet i den)?
+    r = db.execute("SELECT LocationId FROM Location WHERE KeySymbol='w' AND DocumentId=? "
+                   "AND Track IS NULL AND Type=0", (art.dokument,)).fetchone()
+    if r:
+        return r[0]
+    if not art.udgave:
+        raise RuntimeError("Kunne ikke finde udgaven (måned) for artiklen.")
+    cur = db.execute(
+        "INSERT INTO Location (BookNumber, ChapterNumber, DocumentId, Track, IssueTagNumber, "
+        "KeySymbol, MepsLanguage, Type, Title) VALUES (NULL, NULL, ?, NULL, ?, 'w', ?, 0, ?)",
+        (art.dokument, art.udgave, _sprog(db), art.titel))
+    return cur.lastrowid
+
+
+def skriv_til_backup(ind: str, ud: str, art: Artikel, svar: dict,
+                     overskriv: bool = False) -> tuple:
+    """Lav en kopi af backuppen med svarene i felterne. Returnerer (skrevet, sprunget_over)."""
+    if not zipfile.is_zipfile(ind):
+        raise RuntimeError(f"{ind} er ikke en .jwlibrary-backup.")
+    if os.path.abspath(ind) == os.path.abspath(ud):
+        raise RuntimeError("Den nye backup skal have et andet navn end den gamle.")
+    if not art.dokument:
+        raise RuntimeError("Kunne ikke finde artiklens dokument-nummer.")
+    with tempfile.TemporaryDirectory(prefix="jwsvar-") as tmp:
+        with zipfile.ZipFile(ind) as z:
+            z.extractall(tmp)
+            navne = z.namelist()
+        manifest_sti = os.path.join(tmp, "manifest.json")
+        manifest = json.load(open(manifest_sti, encoding="utf-8"))
+        db_navn = (manifest.get("userDataBackup") or {}).get("databaseName", "userData.db")
+        db_sti = os.path.join(tmp, db_navn)
+        db = sqlite3.connect(db_sti)
+        try:
+            tabeller = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "InputField" not in tabeller:
+                raise RuntimeError("Backuppen er fra en for gammel version af JW Library "
+                                   "(ingen svarfelter). Opdatér appen og lav en ny backup.")
+            sted = _find_sted(db, art)
+            skrevet, sprunget = 0, 0
+            for felt, tekst in svar.items():
+                if not tekst:
+                    continue
+                findes = db.execute("SELECT Value FROM InputField WHERE LocationId=? AND TextTag=?",
+                                    (sted, felt)).fetchone()
+                if findes and findes[0].strip() and not overskriv:
+                    sprunget += 1
+                    continue
+                db.execute("INSERT OR REPLACE INTO InputField (LocationId, TextTag, Value) "
+                           "VALUES (?, ?, ?)", (sted, felt, tekst))
+                skrevet += 1
+            nu = _tidsstempel()
+            if "LastModified" in tabeller:
+                db.execute("UPDATE LastModified SET LastModified=?", (nu,))
+            db.commit()
+        finally:
+            db.close()
+
+        ub = manifest.setdefault("userDataBackup", {})
+        ub["lastModifiedDate"] = nu
+        ub["hash"] = hashlib.sha256(open(db_sti, "rb").read()).hexdigest()
+        manifest["creationDate"] = dt.date.today().isoformat()
+        manifest["name"] = os.path.splitext(os.path.basename(ud))[0]
+        with open(manifest_sti, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False)
+
+        midl = ud + ".tmp"
+        with zipfile.ZipFile(midl, "w", zipfile.ZIP_DEFLATED) as z:
+            for navn in navne:
+                z.write(os.path.join(tmp, navn), navn)
+        shutil.move(midl, ud)
+    return skrevet, sprunget
 
 
 # --------------------------------------------------------------------------
@@ -226,12 +380,17 @@ def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium") -> str:
 def main(argv: Optional[list] = None) -> int:
     p = argparse.ArgumentParser(
         prog="jwsvar",
-        description="Hent ugens Vagttårnsstudie fra wol.jw.org og lav forslag til svar.")
+        description="Hent ugens Vagttårnsstudie, lav forslag til svar og læg dem ind i JW Library.")
     p.add_argument("--dato", help="En dato i den ønskede uge (ÅÅÅÅ-MM-DD). Standard: i dag")
     p.add_argument("--url", help="Brug denne artikel-URL fra wol.jw.org i stedet")
+    p.add_argument("--backup", help="Din .jwlibrary-backup – svarene lægges ind i en kopi af den")
+    p.add_argument("--ny-backup", help="Navn på den nye backup (standard: <navn>_med_svar.jwlibrary)")
+    p.add_argument("--overskriv", action="store_true",
+                   help="Overskriv svar du selv har skrevet i felterne")
+    p.add_argument("--svar-fil", help="Brug færdige svar fra en JSON-fil i stedet for Claude")
     p.add_argument("--kun-spørgsmål", "--kun-sporgsmaal", dest="kun", action="store_true",
                    help="Vis kun spørgsmål og paragraffer – ingen AI-svar")
-    p.add_argument("--ud", help="Gem resultatet i denne fil (fx svar.md)")
+    p.add_argument("--ud", help="Gem svarene som tekst i denne fil (.md eller .json)")
     p.add_argument("--model", default=MODEL, help=f"Claude-model (standard: {MODEL})")
     p.add_argument("--grundighed", default="medium", choices=["low", "medium", "high"],
                    help="Hvor grundigt Claude tænker (standard: medium)")
@@ -244,24 +403,47 @@ def main(argv: Optional[list] = None) -> int:
             dato = dt.date.fromisoformat(args.dato) if args.dato else dt.date.today()
             url = find_artikel_url(hent(ugens_url(dato)))
         art = parse_artikel(hent(url), url)
-        print(f"Henter: {art.titel} ({art.uge})\n{url}\n", file=sys.stderr)
+        print(f"Artikel: {art.titel} ({art.uge})\n{url}\n", file=sys.stderr)
 
         if args.kun:
-            resultat = som_tekst(art)
-            if not args.ud:
-                print(resultat)
+            tekst = som_tekst(art)
+            if args.ud:
+                open(args.ud, "w", encoding="utf-8").write(tekst)
+            else:
+                print(tekst)
+            return 0
+
+        if args.svar_fil:
+            data = json.load(open(args.svar_fil, encoding="utf-8"))
+            svar = data.get("svar", data) if isinstance(data, dict) else data
         else:
-            if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-                print("Bemærk: ANTHROPIC_API_KEY er ikke sat – forsøger andre login-metoder.",
-                      file=sys.stderr)
-            resultat = lav_svar(art, args.model, args.grundighed)
+            svar = lav_svar(art, args.model, args.grundighed)
+        mangler = [s.tekst for s in art.alle_felter() if not svar.get(s.felt)]
+        if mangler:
+            print(f"Advarsel: intet svar til {len(mangler)} spørgsmål.", file=sys.stderr)
 
         if args.ud:
             with open(args.ud, "w", encoding="utf-8") as f:
-                f.write(resultat)
+                if args.ud.endswith(".json"):
+                    json.dump({"artikel": art.titel, "url": url, "svar": svar}, f,
+                              ensure_ascii=False, indent=2)
+                else:
+                    f.write(svar_som_markdown(art, svar))
             print(f"Gemt i {args.ud}", file=sys.stderr)
+        elif not args.backup:
+            print(svar_som_markdown(art, svar))
+
+        if args.backup:
+            ny = args.ny_backup or re.sub(r"(\.jwlibrary)?$", "_med_svar.jwlibrary",
+                                          args.backup, count=1)
+            skrevet, sprunget = skriv_til_backup(args.backup, ny, art, svar, args.overskriv)
+            print(f"\n{skrevet} svar lagt ind i {ny}", file=sys.stderr)
+            if sprunget:
+                print(f"{sprunget} felter havde allerede dit eget svar og blev ikke ændret "
+                      "(brug --overskriv for at erstatte dem).", file=sys.stderr)
+            print("Åbn filen på telefonen og vælg JW Library → Gendan backup.", file=sys.stderr)
         return 0
-    except (RuntimeError, ValueError, OSError) as e:
+    except (RuntimeError, ValueError, OSError, KeyError, sqlite3.DatabaseError) as e:
         print(f"Fejl: {e}", file=sys.stderr)
         return 1
     except Exception as e:  # fx fejl fra Anthropic-API'et

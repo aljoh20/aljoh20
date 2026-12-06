@@ -53,22 +53,32 @@ Alle visningskommandoer tager `--json` og `-n ANTAL`. Kør `python3 jwlib.py BAC
 echo "alias jw='python3 ~/aljoh20/jwlib.py ~/storage/downloads/UserDataBackup*.jwlibrary'" >> ~/.bashrc
 ```
 
-## jwsvar – svar til Vagttårnsstudiet
+## jwsvar – svar til Vagttårnsstudiet, direkte i appen
 
-`jwsvar.py` henter ugens studieartikel fra wol.jw.org (spørgsmål og paragraffer) og
-lader Claude skrive korte forslag til kommentarer: 2-4 sætninger pr. spørgsmål med skriftsted.
+`jwsvar.py` henter ugens studieartikel fra wol.jw.org, lader Claude skrive korte forslag
+til kommentarer (2-4 sætninger med skriftsted) og kan lægge dem ind i de gule svarfelter i JW Library.
+
+**Sådan får du svarene ind i appen:**
+1. JW Library: Indstillinger → Backup og gendannelse → **Lav en backup**, og gem filen.
+2. Kør: `python3 jwsvar.py --backup UserDataBackup_....jwlibrary`
+   Så får du en ny fil, der hedder `..._med_svar.jwlibrary`. Din gamle backup bliver ikke ændret.
+3. Åbn den nye fil på telefonen og vælg JW Library → **Gendan**.
+
+> Gendannelse erstatter alt i appen med indholdet af backuppen. Lav derfor backuppen lige før,
+> og gem den gamle fil, til du har set at alt er i orden. Felter du selv har skrevet i,
+> bliver ikke overskrevet (medmindre du bruger `--overskriv`).
 
 ```sh
 pip install anthropic                     # én gang
 export ANTHROPIC_API_KEY=din-nøgle        # fra console.anthropic.com
-python3 jwsvar.py                         # denne uge
-python3 jwsvar.py --dato 2026-12-13       # en anden uge
-python3 jwsvar.py --ud svar.md            # gem i en fil
-python3 jwsvar.py --kun-spørgsmål         # bare artiklen, ingen AI og ingen nøgle
+python3 jwsvar.py                         # vis svar for denne uge
+python3 jwsvar.py --dato 2026-12-13 --backup min.jwlibrary
+python3 jwsvar.py --ud svar.md            # gem som tekst (eller .json)
+python3 jwsvar.py --kun-spørgsmål         # kun artiklen, uden AI og nøgle
+python3 jwsvar.py --svar-fil svar/2026-12-06-vagttaarnet.json --backup min.jwlibrary  # færdige svar, uden nøgle
 ```
 
 Svarene er forslag. Læs paragraffen selv, og sig kommentaren med dine egne ord.
-Færdige svar ligger i mappen `svar/`.
 
 ## Tests
 ```sh

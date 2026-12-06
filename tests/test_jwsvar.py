@@ -1,27 +1,50 @@
-"""Test af artikel-parseren med lille, kunstig HTML i samme struktur som wol.jw.org."""
+"""Tests af jwsvar med lille, kunstig HTML og backup i samme struktur som de rigtige."""
+import datetime as dt
+import hashlib
+import json
 import os
+import sqlite3
 import sys
+import tempfile
 import unittest
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import jwsvar  # noqa: E402
 
 UGE = '<h2>Vagttårnsstudiet</h2><ul><li><a href="/da/wol/d/r9/lp-d/123">x</a></li></ul>'
 
-ARTIKEL = """<html><body><article>
+ARTIKEL = """<html><body>
+<a href="/da/wol/library/r9/lp-d/alle-publikationer/vagtt&#229;rnet/vagtt&#229;rnet-2026/studieudgave/november">x</a>
+<article>
 <p class="contextTtl" data-pid="1">1.-7. JANUAR 2027</p>
 <p data-pid="2">SANG NR. 1 Jehovas egenskaber</p>
 <h1 data-pid="3">En prøveartikel</h1>
 <p class="themeScrp" data-pid="4">“Gud er kærlighed.” – 1. JOH. 4:8.</p>
-<p class="qu" data-pid="40">1. Hvad er Gud?</p><div class="gen-field" data-pid="41"></div>
+<p class="qu" data-pid="40">1. Hvad er Gud?</p>
+<div class="gen-field" data-pid="41"><label>Dit svar</label><textarea id="tt47"></textarea></div>
 <p data-pid="7" data-rel-pid="[40]">Gud er <a href="#">kærlighed</a>.</p>
-<p class="qu" data-pid="42">2-3. (a) Hvorfor? (b) Hvordan?</p><div class="gen-field" data-pid="43"></div>
+<p class="qu" data-pid="42">2-3. (a) Hvorfor? (b) Hvordan?</p>
+<div class="gen-field" data-pid="43"><textarea id="tt51"></textarea></div>
 <p data-pid="8" data-rel-pid="[42]">2 Fordi.</p>
 <p data-pid="9" data-rel-pid="[42]">3 Sådan.</p>
 <div class="boxTtl" data-pid="29"><h2>HVAD SVARER DU?</h2></div>
-<p data-pid="30">Hvad er Gud?</p><div class="gen-field" data-pid="31"></div>
+<p data-pid="30">Hvad er Gud?</p><div class="gen-field" data-pid="31"><textarea id="tt26"></textarea></div>
 <p data-pid="38">SANG NR. 2 Slut</p>
 </article></body></html>"""
+
+SKEMA = """
+CREATE TABLE Location (LocationId INTEGER PRIMARY KEY, BookNumber INTEGER, ChapterNumber INTEGER,
+  DocumentId INTEGER, Track INTEGER, IssueTagNumber INTEGER NOT NULL DEFAULT 0, KeySymbol TEXT,
+  MepsLanguage INTEGER, Type INTEGER NOT NULL, Title TEXT,
+  UNIQUE(KeySymbol, IssueTagNumber, MepsLanguage, DocumentId, Track, Type));
+CREATE TABLE InputField (LocationId INTEGER NOT NULL, TextTag TEXT NOT NULL, Value TEXT NOT NULL,
+  PRIMARY KEY (LocationId, TextTag));
+CREATE TABLE LastModified (LastModified TEXT NOT NULL);
+INSERT INTO LastModified VALUES ('2026-01-01T00:00:00+01:00');
+INSERT INTO Location VALUES (1, 43, 3, NULL, NULL, 0, 'nwtsty', 7, 0, 'Johannes 3');
+INSERT INTO Location VALUES (2, NULL, NULL, 999, NULL, 20260100, 'w', 7, 0, 'Andet');
+"""
 
 
 class TestParser(unittest.TestCase):
@@ -29,19 +52,87 @@ class TestParser(unittest.TestCase):
         self.assertEqual(jwsvar.find_artikel_url(UGE), "https://wol.jw.org/da/wol/d/r9/lp-d/123")
 
     def test_ugens_url(self):
-        import datetime as dt
         self.assertTrue(jwsvar.ugens_url(dt.date(2026, 12, 6)).endswith("/2026/49"))
 
     def test_parse(self):
-        a = jwsvar.parse_artikel(ARTIKEL)
+        a = jwsvar.parse_artikel(ARTIKEL, "https://wol.jw.org/da/wol/d/r9/lp-d/123")
         self.assertEqual(a.titel, "En prøveartikel")
-        self.assertIn("1. JOH. 4:8", a.tema)
+        self.assertEqual((a.dokument, a.udgave), (123, 20261100))
         self.assertEqual(a.sange, ["Sang nr. 1 Jehovas egenskaber", "Sang nr. 2 Slut"])
-        self.assertEqual(len(a.spørgsmål), 2)
+        self.assertEqual([s.felt for s in a.spørgsmål], ["tt47", "tt51"])
         self.assertEqual(a.spørgsmål[0].paragraffer, ["Gud er kærlighed."])
         self.assertEqual(len(a.spørgsmål[1].paragraffer), 2)
-        self.assertEqual(a.gennemgang, ["HVAD SVARER DU?", "Hvad er Gud?"])
-        self.assertIn("## 1. Hvad er Gud?", jwsvar.som_tekst(a))
+        self.assertEqual(a.ramme_titel, "HVAD SVARER DU?")
+        self.assertEqual([(g.tekst, g.felt) for g in a.gennemgang], [("Hvad er Gud?", "tt26")])
+        self.assertIn("## [tt47] 1. Hvad er Gud?", jwsvar.som_tekst(a, felter=True))
+
+
+class TestBackup(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        db = os.path.join(self.tmp.name, "userData.db")
+        con = sqlite3.connect(db)
+        con.executescript(SKEMA)
+        con.commit()
+        con.close()
+        self.ind = os.path.join(self.tmp.name, "min.jwlibrary")
+        with zipfile.ZipFile(self.ind, "w") as z:
+            z.write(db, "userData.db")
+            z.writestr("default_thumbnail.png", b"png")
+            z.writestr("manifest.json", json.dumps({
+                "name": "min", "creationDate": "2026-01-01", "version": 1, "type": 0,
+                "userDataBackup": {"lastModifiedDate": "x", "deviceName": "Telefon",
+                                   "databaseName": "userData.db", "hash": "gammel",
+                                   "schemaVersion": 14}}))
+        self.art = jwsvar.parse_artikel(ARTIKEL, "https://wol.jw.org/da/wol/d/r9/lp-d/123")
+        self.ud = os.path.join(self.tmp.name, "ny.jwlibrary")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def læs(self):
+        with zipfile.ZipFile(self.ud) as z:
+            manifest = json.loads(z.read("manifest.json"))
+            data = z.read("userData.db")
+            self.assertIn("default_thumbnail.png", z.namelist())
+        sti = os.path.join(self.tmp.name, "tjek.db")
+        open(sti, "wb").write(data)
+        con = sqlite3.connect(sti)
+        return manifest, data, con
+
+    def test_skriver_svar(self):
+        n, _ = jwsvar.skriv_til_backup(self.ind, self.ud, self.art,
+                                       {"tt47": "Gud er kærlighed.", "tt26": "Kærlighed."})
+        self.assertEqual(n, 2)
+        manifest, data, con = self.læs()
+        self.assertEqual(manifest["userDataBackup"]["hash"], hashlib.sha256(data).hexdigest())
+        sted = con.execute("SELECT LocationId, IssueTagNumber, MepsLanguage, KeySymbol, Title "
+                           "FROM Location WHERE DocumentId=123").fetchone()
+        self.assertEqual(sted[1:], (20261100, 7, "w", "En prøveartikel"))
+        felter = dict(con.execute("SELECT TextTag, Value FROM InputField WHERE LocationId=?",
+                                  (sted[0],)).fetchall())
+        self.assertEqual(felter, {"tt47": "Gud er kærlighed.", "tt26": "Kærlighed."})
+        self.assertNotEqual(con.execute("SELECT * FROM LastModified").fetchone()[0],
+                            "2026-01-01T00:00:00+01:00")
+
+    def test_overskriver_ikke_egne_svar(self):
+        jwsvar.skriv_til_backup(self.ind, self.ud, self.art, {"tt47": "Mit eget svar"})
+        andet = os.path.join(self.tmp.name, "andet.jwlibrary")
+        n, sprunget = jwsvar.skriv_til_backup(self.ud, andet, self.art,
+                                              {"tt47": "AI-svar", "tt51": "Nyt"})
+        self.assertEqual((n, sprunget), (1, 1))
+        self.ud = andet
+        _, _, con = self.læs()
+        self.assertEqual(con.execute("SELECT Value FROM InputField WHERE TextTag='tt47'").fetchone()[0],
+                         "Mit eget svar")
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM Location WHERE DocumentId=123").fetchone()[0], 1)
+
+    def test_original_uændret(self):
+        før = open(self.ind, "rb").read()
+        jwsvar.skriv_til_backup(self.ind, self.ud, self.art, {"tt47": "x"})
+        self.assertEqual(før, open(self.ind, "rb").read())
+        with self.assertRaises(RuntimeError):
+            jwsvar.skriv_til_backup(self.ind, self.ind, self.art, {"tt47": "x"})
 
 
 if __name__ == "__main__":
