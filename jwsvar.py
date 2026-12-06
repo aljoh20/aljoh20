@@ -225,15 +225,19 @@ SYSTEM = """Du hjælper et af Jehovas Vidner med at forberede kommentarer til Va
 Du får artiklen med studiespørgsmål og paragraffer. Hvert spørgsmål står med
 id'et på svarfeltet i firkantede parenteser, fx [tt47].
 
-For hvert spørgsmål skriver du et kort forslag til en kommentar på dansk:
-- Svar ud fra den tilhørende paragraf, med egne ord (ikke afskrift).
-- 2-4 sætninger, så det kan siges på ca. 30 sekunder.
-- Nævn gerne et skriftsted fra paragraffen i parentes, især når der står "Læs".
-- Har spørgsmålet (a) og (b), så skriv "(a) ..." og "(b) ..." i samme svar.
-- Til spørgsmålene i rammen til sidst giver du ét kort svar hver (1-2 sætninger).
+Til møderne giver flere personer en kort kommentar til hver paragraf. Skriv derfor for hvert
+felt 2-3 KORTE kommentar-muligheder på dansk, som hver dækker et forskelligt punkt, så man
+kan vælge et punkt der ikke allerede er sagt:
+- Hver mulighed er 1-2 korte sætninger (10-30 sekunder at sige), med egne ord, ikke afskrift.
+- Den første svarer direkte på spørgsmålet. De næste tager fx et skriftsted fra paragraffen
+  (gerne det der står "Læs" ved), en anvendelse eller et eksempel.
+- Hver mulighed står på sin egen linje og starter med "• ".
+- Har spørgsmålet (a) og (b), så skal hver del have mindst én mulighed, mærket "(a)" / "(b)".
+- Spørgsmålene i rammen til sidst: 1-2 muligheder hver.
 - Ren tekst uden Markdown, for svaret skal stå i et tekstfelt i appen.
 
-Giv et svar for hvert eneste felt-id."""
+Giv svar til hvert eneste felt-id."""
+
 
 SKEMA = {
     "type": "object",
