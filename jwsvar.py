@@ -233,7 +233,10 @@ kan vælge et punkt der ikke allerede er sagt:
   (gerne det der står "Læs" ved), en anvendelse eller et eksempel.
 - Hver mulighed står på sin egen linje og starter med "• ".
 - Har spørgsmålet (a) og (b), så skal hver del have mindst én mulighed, mærket "(a)" / "(b)".
-- Spørgsmålene i rammen til sidst: 1-2 muligheder hver.
+- Tilføj gerne sidst en ekstra mulighed der starter med "• Interessant: ": noget sjovt eller
+  interessant, fx historisk baggrund, betydningen af et græsk eller hebraisk ord, eller et
+  beslægtet bibelsk eksempel. Kun fakta du er helt sikker på. Spring over hvis intet passer.
+- Spørgsmålene i rammen til sidst: 1 mulighed hver (ingen "Interessant").
 - Ren tekst uden Markdown, for svaret skal stå i et tekstfelt i appen.
 
 Giv svar til hvert eneste felt-id."""

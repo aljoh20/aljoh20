@@ -6,3 +6,6 @@ Den ugentlige opgave læser denne fil, før den skriver svar. Ret den gerne, ell
 - Flere giver kommentarer til hver paragraf, så giv 2-3 korte muligheder pr. spørgsmål,
   hver om et forskelligt punkt, så jeg kan vælge et der ikke allerede er sagt.
 - Enkelt, naturligt dansk, som man taler. Egne ord, ikke afskrift af paragraffen.
+- Gerne en ekstra mulighed sidst, der starter med "Interessant:": noget sjovt eller interessant,
+  fx historisk baggrund, betydningen af et græsk eller hebraisk ord, eller et beslægtet bibelsk
+  eksempel. Kun fakta der er sikre. Spring over, hvis der ikke er noget godt til den paragraf.
