@@ -80,6 +80,28 @@ python3 jwsvar.py --svar-fil svar/2026-12-06-vagttaarnet.json --backup min.jwlib
 
 Svarene er forslag. Læs paragraffen selv, og sig kommentaren med dine egne ord.
 
+## Automatisk hver uge (uden API-nøgle)
+
+Hver onsdag aften henter en planlagt Claude-opgave ugens Vagttårnsartikel, skriver svarene og
+lægger dem her i repoet som `svar/<søndagens dato>.json` (fx `svar/2026-12-13.json`) og `.md`.
+På telefonen klarer én genvej resten.
+
+**Opsætning på Android (én gang):**
+1. Installér **Termux** og **Termux:Widget** fra F-Droid.
+2. I Termux:
+   ```sh
+   pkg install python git
+   termux-setup-storage
+   git clone -b ccr-f7e16208-9zu7y8 https://github.com/aljoh20/aljoh20 ~/aljoh20
+   mkdir -p ~/.shortcuts && cp ~/aljoh20/telefon/ugens-svar.sh ~/.shortcuts/"Ugens svar"
+   ```
+3. Tilføj widgetten **Termux:Widget** på hjemmeskærmen. Så får du knappen "Ugens svar".
+
+**Hver uge:**
+1. JW Library → Lav en backup → gem den i **Downloads**.
+2. Tryk på **Ugens svar** på hjemmeskærmen.
+3. JW Library åbner, og du vælger **Gendan**. Så står svarene i felterne.
+
 ## Tests
 ```sh
 python3 -m unittest discover -s tests

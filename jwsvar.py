@@ -58,6 +58,11 @@ def ugens_url(dato: dt.date) -> str:
     return f"{WOL}/{SPROG.format(side='meetings')}/{år}/{uge}"
 
 
+def ugens_søndag(dato: dt.date) -> dt.date:
+    """Søndagen i den (mandag-søndag) uge som datoen ligger i – bruges som navn på svarfilen."""
+    return dato + dt.timedelta(days=6 - dato.weekday())
+
+
 def find_artikel_url(uge_html: str) -> str:
     i = uge_html.find("Vagttårnsstudiet")
     if i < 0:
@@ -394,6 +399,7 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--overskriv", action="store_true",
                    help="Overskriv svar du selv har skrevet i felterne")
     p.add_argument("--svar-fil", help="Brug færdige svar fra en JSON-fil i stedet for Claude")
+    p.add_argument("--skabelon", help="Gem en tom svar-skabelon (JSON) med alle felter og spørgsmål")
     p.add_argument("--kun-spørgsmål", "--kun-sporgsmaal", dest="kun", action="store_true",
                    help="Vis kun spørgsmål og paragraffer – ingen AI-svar")
     p.add_argument("--ud", help="Gem svarene som tekst i denne fil (.md eller .json)")
@@ -403,13 +409,27 @@ def main(argv: Optional[list] = None) -> int:
     args = p.parse_args(argv)
 
     try:
+        fil_data = None
+        if args.svar_fil:
+            fil_data = json.load(open(args.svar_fil, encoding="utf-8"))
         if args.url:
             url = args.url
+        elif isinstance(fil_data, dict) and fil_data.get("url") and not args.dato:
+            url = fil_data["url"]
         else:
             dato = dt.date.fromisoformat(args.dato) if args.dato else dt.date.today()
             url = find_artikel_url(hent(ugens_url(dato)))
         art = parse_artikel(hent(url), url)
         print(f"Artikel: {art.titel} ({art.uge})\n{url}\n", file=sys.stderr)
+
+        if args.skabelon:
+            felter = {s.felt: s.tekst for s in art.alle_felter()}
+            with open(args.skabelon, "w", encoding="utf-8") as f:
+                json.dump({"artikel": art.titel, "uge": art.uge, "url": url,
+                           "spørgsmål": felter, "svar": {k: "" for k in felter}},
+                          f, ensure_ascii=False, indent=2)
+            print(f"Skabelon gemt i {args.skabelon}", file=sys.stderr)
+            return 0
 
         if args.kun:
             tekst = som_tekst(art)
@@ -420,8 +440,7 @@ def main(argv: Optional[list] = None) -> int:
             return 0
 
         if args.svar_fil:
-            data = json.load(open(args.svar_fil, encoding="utf-8"))
-            svar = data.get("svar", data) if isinstance(data, dict) else data
+            svar = fil_data.get("svar", fil_data) if isinstance(fil_data, dict) else fil_data
         else:
             svar = lav_svar(art, args.model, args.grundighed)
         mangler = [s.tekst for s in art.alle_felter() if not svar.get(s.felt)]
