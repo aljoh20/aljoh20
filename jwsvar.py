@@ -281,7 +281,8 @@ def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium") -> dict:
 # --------------------------------------------------------------------------
 
 def _tidsstempel() -> str:
-    return dt.datetime.now().astimezone().replace(microsecond=0).isoformat()
+    # Samme format som appen bruger, fx 2026-12-06T11:27:26Z
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _sprog(db: sqlite3.Connection) -> int:
@@ -354,6 +355,7 @@ def skriv_til_backup(ind: str, ud: str, art: Artikel, svar: dict,
             if "LastModified" in tabeller:
                 db.execute("UPDATE LastModified SET LastModified=?", (nu,))
             db.commit()
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # alt skrevet ind i selve filen
         finally:
             db.close()
 
@@ -361,14 +363,18 @@ def skriv_til_backup(ind: str, ud: str, art: Artikel, svar: dict,
         ub["lastModifiedDate"] = nu
         ub["hash"] = hashlib.sha256(open(db_sti, "rb").read()).hexdigest()
         manifest["creationDate"] = dt.date.today().isoformat()
-        manifest["name"] = os.path.splitext(os.path.basename(ud))[0]
+        manifest["name"] = os.path.basename(ud)
         with open(manifest_sti, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, ensure_ascii=False)
+            json.dump(manifest, f, ensure_ascii=False, separators=(",", ":"))
 
         midl = ud + ".tmp"
         with zipfile.ZipFile(midl, "w", zipfile.ZIP_DEFLATED) as z:
             for navn in navne:
-                z.write(os.path.join(tmp, navn), navn)
+                sti = os.path.join(tmp, navn)
+                if os.path.exists(sti):
+                    z.write(sti, navn)
+                else:  # fx en tom userData.db-journal som sqlite har fjernet
+                    z.writestr(navn, b"")
         shutil.move(midl, ud)
     return skrevet, sprunget
 
