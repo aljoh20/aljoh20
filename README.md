@@ -75,15 +75,20 @@ python3 jwsvar.py                         # vis svar for denne uge
 python3 jwsvar.py --dato 2026-12-13 --backup min.jwlibrary
 python3 jwsvar.py --ud svar.md            # gem som tekst (eller .json)
 python3 jwsvar.py --kun-spørgsmål         # kun artiklen, uden AI og nøgle
-python3 jwsvar.py --svar-fil svar/2026-12-06-vagttaarnet.json --backup min.jwlibrary  # færdige svar, uden nøgle
+python3 jwsvar.py --del arbejdshaefte     # midtugemødet (også: bibelstudie)
+python3 jwsvar.py --svar-fil svar/2026-12-13.json --svar-fil svar/2026-12-13-bibelstudie.json \
+                  --backup min.jwlibrary  # færdige svar, uden nøgle
 ```
 
 Svarene er forslag. Læs paragraffen selv, og sig kommentaren med dine egne ord.
 
 ## Automatisk hver uge (uden API-nøgle)
 
-Hver onsdag aften henter en planlagt Claude-opgave ugens Vagttårnsartikel, skriver svarene og
-lægger dem her i repoet som `svar/<søndagens dato>.json` (fx `svar/2026-12-13.json`) og `.md`.
+Hver søndag aften laver en planlagt Claude-opgave svarene til den kommende uges møder og lægger
+dem her i repoet (`.json` og en læsevenlig `.md`), opkaldt efter ugens søndag:
+- `svar/2026-12-13.json`: Vagttårnsstudiet
+- `svar/2026-12-13-arbejdshaefte.json`: Åndelige perler i arbejdshæftet
+- `svar/2026-12-13-bibelstudie.json`: Menighedsbibelstudiet
 På telefonen klarer én genvej resten.
 
 **Opsætning på Android (én gang):**

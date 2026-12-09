@@ -63,6 +63,29 @@ def ugens_søndag(dato: dt.date) -> dt.date:
     return dato + dt.timedelta(days=6 - dato.weekday())
 
 
+DELE = {"vagttaarn": "Vagttårnsstudiet", "arbejdshaefte": "Arbejdshæftet (midtugemødet)",
+        "bibelstudie": "Menighedsbibelstudiet (midtugemødet)"}
+
+
+def find_del_url(dato: dt.date, del_: str) -> str:
+    """Find URL'en til en mødedel i ugen med datoen: vagttaarn, arbejdshaefte eller bibelstudie."""
+    uge = hent(ugens_url(dato))
+    if del_ == "vagttaarn":
+        return find_artikel_url(uge)
+    m = re.search(r'<a href="(/da/wol/d/[^"]+)"[^>]*pub-mwb', uge)
+    if not m:
+        raise RuntimeError("Fandt ikke ugens arbejdshæfte på mødesiden.")
+    mwb_url = WOL + m.group(1)
+    if del_ == "arbejdshaefte":
+        return mwb_url
+    mwb = hent(mwb_url)
+    i = mwb.find("Menighedsbibelstudiet")
+    m = re.search(r'href="(/da/wol/pc/[^"]+)"', mwb[i:]) if i >= 0 else None
+    if not m:
+        raise RuntimeError("Fandt ikke menighedsbibelstudiet i arbejdshæftet.")
+    return WOL + m.group(1)
+
+
 def find_artikel_url(uge_html: str) -> str:
     i = uge_html.find("Vagttårnsstudiet")
     if i < 0:
@@ -96,9 +119,12 @@ class Artikel:
     url: str = ""
     dokument: Optional[int] = None      # MEPS-dokument-id, fx 2026566
     udgave: Optional[int] = None        # IssueTagNumber, fx 20260900
+    nøgle: str = "w"                    # KeySymbol, fx "w", "mwb" eller "wcg"
+    andre: list = field(default_factory=list)   # svarfelter uden for studiespørgsmålene
+    linjer: list = field(default_factory=list)  # hele teksten, med [felt-id] ved felterne
 
     def alle_felter(self) -> list:
-        return [s for s in self.spørgsmål + self.gennemgang if s.felt]
+        return [s for s in self.spørgsmål + self.gennemgang + self.andre if s.felt]
 
 
 class _Parser(HTMLParser):
@@ -140,8 +166,12 @@ def _ren(t: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(t)).strip()
 
 
-def _udgave(side: str) -> Optional[int]:
-    m = re.search(r"vagttårnet-(\d{4})/studieudgave/([a-zæøå]+)", html.unescape(side))
+def _udgave(side: str, nøgle: str = "w") -> Optional[int]:
+    mønster = {"w": r"vagttårnet-(\d{4})/studieudgave/([a-zæøå]+)",
+               "mwb": r"arbejdshæfte-til-tjenestemødet-(\d{4})/([a-zæøå]+)"}.get(nøgle)
+    if not mønster:
+        return 0  # bøger har ingen udgave
+    m = re.search(mønster, html.unescape(side))
     if m and m.group(2) in MÅNEDER:
         return int(m.group(1)) * 10000 + (MÅNEDER.index(m.group(2)) + 1) * 100
     return None
@@ -151,14 +181,32 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
     p = _Parser()
     p.feed(side)
     blokke = [(tag, a, _ren("".join(t))) for tag, a, t in p.blokke]
-    art = Artikel(url=url, udgave=_udgave(side))
+    art = Artikel(url=url)
     m = re.search(r"/wol/d/[^/]+/[^/]+/(\d+)", url) or re.search(r"docId-(\d+)", side)
     if m:
         art.dokument = int(m.group(1))
+    m = re.search(r"docId-%s[^\"]*?\bpub-([a-z]+)\b" % art.dokument, side) if art.dokument else None
+    m = m or re.search(r"\bpub-([a-z]+)\b", side)
+    if m:
+        art.nøgle = m.group(1)
+    art.udgave = _udgave(side, art.nøgle)
+    m = re.search(r"<title>([^<&]+)", side)
+    if m:
+        art.titel = _ren(m.group(1))
     spm: dict = {}
+    brugt: set = set()
+    sidste = ""
     i_ramme = False
     for n, (tag, a, tekst) in enumerate(blokke):
         klasse = a.get("class", "") or ""
+        if "gen-field" in klasse and a.get("_felt"):
+            art.linjer.append(f"[{a['_felt']}]")
+            if a["_felt"] not in brugt:
+                art.andre.append(Spørgsmål(sidste, a["_felt"]))
+            continue
+        if tekst and tekst not in ("Dit svar", "Dine svar"):
+            art.linjer.append(tekst)
+            sidste = tekst
         næste = blokke[n + 1][1] if n + 1 < len(blokke) else {}
         felt = næste.get("_felt") if "gen-field" in (næste.get("class") or "") else None
         if tag == "h1":
@@ -173,6 +221,7 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
             i_ramme = True
             art.ramme_titel = tekst
         elif "qu" in klasse.split():
+            brugt.add(felt)
             s = Spørgsmål(tekst, felt)
             spm[a["data-pid"]] = s
             art.spørgsmål.append(s)
@@ -181,9 +230,11 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
                 if rel in spm:
                     spm[rel].paragraffer.append(tekst)
         elif i_ramme and felt and tag == "p":
+            brugt.add(felt)
             art.gennemgang.append(Spørgsmål(tekst, felt))
-    if not art.spørgsmål:
-        raise RuntimeError("Fandt ingen studiespørgsmål i artiklen.")
+    art.andre = [s for s in art.andre if s.felt not in brugt]
+    if not art.alle_felter():
+        raise RuntimeError("Fandt ingen svarfelter i artiklen.")
     return art
 
 
@@ -195,6 +246,9 @@ def som_tekst(art: Artikel, felter: bool = False) -> str:
     """Artiklen som Markdown. Med felter=True står feltets id ved hvert spørgsmål."""
     def ov(s):
         return f"[{s.felt}] {s.tekst}" if felter and s.felt else s.tekst
+    if not art.spørgsmål:  # fx arbejdshæfte eller bog: hele teksten med felterne
+        linjer = [l for l in art.linjer if felter or not re.fullmatch(r"\[tt\d+\]", l)]
+        return f"# {art.titel}\n\n" + "\n\n".join(linjer) + "\n"
     ud = [art.uge, f"# {art.titel}", f"*{art.tema}*", " · ".join(art.sange), ""]
     for s in art.spørgsmål:
         ud += [f"## {ov(s)}", ""]
@@ -207,12 +261,13 @@ def som_tekst(art: Artikel, felter: bool = False) -> str:
 
 
 def svar_som_markdown(art: Artikel, svar: dict) -> str:
-    ud = [f"# {art.titel}", f"*{art.tema}*", ""]
-    for s in art.spørgsmål:
-        ud += [f"**{s.tekst}**", svar.get(s.felt, "(intet svar)"), ""]
+    ud = [f"# {art.titel}", f"*{art.tema}*" if art.tema else "", ""]
+    for s in art.spørgsmål + art.andre:
+        ud += [f"**{s.tekst}**", svar.get(s.felt, "(intet svar)").replace("• ", "- "), ""]
     if art.gennemgang:
         ud += [f"### {art.ramme_titel}", ""]
-        ud += [f"- **{g.tekst}** {svar.get(g.felt, '')}" for g in art.gennemgang]
+        for g in art.gennemgang:
+            ud += [f"**{g.tekst}**", svar.get(g.felt, "").replace("• ", "- "), ""]
     return "\n".join(ud).strip() + "\n"
 
 
@@ -313,17 +368,18 @@ def _sprog(db: sqlite3.Connection) -> int:
 
 
 def _find_sted(db: sqlite3.Connection, art: Artikel) -> int:
-    # Findes artiklen allerede i backuppen (fx fordi du har skrevet i den)?
-    r = db.execute("SELECT LocationId FROM Location WHERE KeySymbol='w' AND DocumentId=? "
-                   "AND Track IS NULL AND Type=0", (art.dokument,)).fetchone()
+    # Findes dokumentet allerede i backuppen (fx fordi du har åbnet eller skrevet i det)?
+    r = db.execute("SELECT LocationId FROM Location WHERE KeySymbol=? AND DocumentId=? "
+                   "AND Track IS NULL AND Type=0", (art.nøgle, art.dokument)).fetchone()
     if r:
         return r[0]
-    if not art.udgave:
-        raise RuntimeError("Kunne ikke finde udgaven (måned) for artiklen.")
+    if art.udgave is None:
+        raise RuntimeError("Kunne ikke finde udgaven (måned) for dokumentet.")
+    # Appen gemmer selv Title som tom tekst for disse dokumenter
     cur = db.execute(
         "INSERT INTO Location (BookNumber, ChapterNumber, DocumentId, Track, IssueTagNumber, "
-        "KeySymbol, MepsLanguage, Type, Title) VALUES (NULL, NULL, ?, NULL, ?, 'w', ?, 0, ?)",
-        (art.dokument, art.udgave, _sprog(db), art.titel))
+        "KeySymbol, MepsLanguage, Type, Title) VALUES (NULL, NULL, ?, NULL, ?, ?, ?, 0, '')",
+        (art.dokument, art.udgave, art.nøgle, _sprog(db)))
     return cur.lastrowid
 
 
@@ -405,7 +461,10 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--ny-backup", help="Navn på den nye backup (standard: <navn>_med_svar.jwlibrary)")
     p.add_argument("--overskriv", action="store_true",
                    help="Overskriv svar du selv har skrevet i felterne")
-    p.add_argument("--svar-fil", help="Brug færdige svar fra en JSON-fil i stedet for Claude")
+    p.add_argument("--svar-fil", action="append",
+                   help="Brug færdige svar fra en JSON-fil i stedet for Claude (kan gentages)")
+    p.add_argument("--del", dest="del_", default="vagttaarn", choices=list(DELE),
+                   help="Hvilken del af ugens møder (standard: vagttaarn)")
     p.add_argument("--skabelon", help="Gem en tom svar-skabelon (JSON) med alle felter og spørgsmål")
     p.add_argument("--kun-spørgsmål", "--kun-sporgsmaal", dest="kun", action="store_true",
                    help="Vis kun spørgsmål og paragraffer – ingen AI-svar")
@@ -415,19 +474,37 @@ def main(argv: Optional[list] = None) -> int:
                    help="Hvor grundigt Claude tænker (standard: medium)")
     args = p.parse_args(argv)
 
+    # Flere svar-filer (fx Vagttårn + arbejdshæfte + bibelstudie) lægges ind én efter én
+    if args.svar_fil and len(args.svar_fil) > 1:
+        if not args.backup:
+            print("Fejl: flere --svar-fil kræver --backup.", file=sys.stderr)
+            return 1
+        ny = args.ny_backup or re.sub(r"(\.jwlibrary)?$", "_med_svar.jwlibrary",
+                                      args.backup, count=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            kilde = args.backup
+            for i, fil in enumerate(args.svar_fil):
+                mål = ny if i == len(args.svar_fil) - 1 else os.path.join(tmp, f"{i}.jwlibrary")
+                ekstra = ["--overskriv"] if args.overskriv else []
+                kode = main(["--svar-fil", fil, "--backup", kilde, "--ny-backup", mål] + ekstra)
+                if kode:
+                    return kode
+                kilde = mål
+        return 0
+
     try:
         fil_data = None
         if args.svar_fil:
-            fil_data = json.load(open(args.svar_fil, encoding="utf-8"))
+            fil_data = json.load(open(args.svar_fil[0], encoding="utf-8"))
         if args.url:
             url = args.url
         elif isinstance(fil_data, dict) and fil_data.get("url") and not args.dato:
             url = fil_data["url"]
         else:
             dato = dt.date.fromisoformat(args.dato) if args.dato else dt.date.today()
-            url = find_artikel_url(hent(ugens_url(dato)))
+            url = find_del_url(dato, args.del_)
         art = parse_artikel(hent(url), url)
-        print(f"Artikel: {art.titel} ({art.uge})\n{url}\n", file=sys.stderr)
+        print(f"{art.titel} ({art.uge})\n{url}\n", file=sys.stderr)
 
         if args.skabelon:
             felter = {s.felt: s.tekst for s in art.alle_felter()}
