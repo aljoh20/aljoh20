@@ -9,3 +9,4 @@ Den ugentlige opgave læser denne fil, før den skriver svar. Ret den gerne, ell
 - Gerne en ekstra mulighed sidst, der starter med "Interessant:": noget sjovt eller interessant,
   fx historisk baggrund, betydningen af et græsk eller hebraisk ord, eller et beslægtet bibelsk
   eksempel. Kun fakta der er sikre. Spring over, hvis der ikke er noget godt til den paragraf.
+- Arbejdshæftets "Hvilke åndelige perler har du fundet i ugens bibellæsning?": ca. 10 perler fra forskellige vers i ugens kapitler, hver med skriftsted først (fx "Ezekiel 3:10: ...").
