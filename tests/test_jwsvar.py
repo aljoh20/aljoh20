@@ -67,6 +67,15 @@ class TestParser(unittest.TestCase):
         self.assertIn("## [tt47] 1. Hvad er Gud?", jwsvar.som_tekst(a, felter=True))
 
 
+class TestHenvisninger(unittest.TestCase):
+    def test_finder_henvisninger(self):
+        side = ('<p>(<a href="/da/wol/pc/r9/lp-d/1/2/0"><em>w05</em> 15/3 28 § 3</a>)</p>'
+                '<a href="/da/wol/bc/r9/lp-d/1/0/0">Dom 16:5</a>'
+                '<a href="/da/wol/pc/r9/lp-d/1/2/0"><em>w05</em> igen</a>')
+        self.assertEqual(jwsvar.find_henvisninger(side),
+                         [("w05 15/3 28 § 3", "https://wol.jw.org/da/wol/pc/r9/lp-d/1/2/0")])
+
+
 class TestBackup(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

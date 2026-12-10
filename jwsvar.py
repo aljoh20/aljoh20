@@ -52,6 +52,60 @@ def hent(url: str) -> str:
         return r.read().decode("utf-8", errors="replace")
 
 
+# --------------------------------------------------------------------------
+# Henvisninger (fx "w05 15/3 28 § 3") – teksten der henvises til
+# --------------------------------------------------------------------------
+def _ren_html(t: str) -> str:
+    t = re.sub(r"<(script|style)\b.*?</\1>", " ", t, flags=re.S)
+    t = re.sub(r"<[^>]+>", " ", t)
+    return re.sub(r"\s+", " ", html.unescape(t)).strip()
+
+
+def find_henvisninger(side: str) -> list:
+    """Alle publikations-henvisninger på siden som (navn, url) i rækkefølge."""
+    ud, set_ = [], set()
+    for m in re.finditer(r'<a href="(/da/wol/pc/[^"]+)"[^>]*>(.*?)</a>', side, re.S):
+        navn = _ren_html(m.group(2))
+        if navn and m.group(1) not in set_:
+            set_.add(m.group(1))
+            ud.append((navn, WOL + m.group(1)))
+    return ud
+
+
+def hent_henvisning(url: str, maks: int = 4000) -> tuple:
+    """Hent den tekst en henvisning peger på. wol.jw.org sender videre til dokumentet med
+    #h=FRA:0-TIL:0, som er de paragraffer (data-pid) der henvises til."""
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (jwsvar)"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        endelig, side = r.geturl(), r.read().decode("utf-8", errors="replace")
+    m = re.search(r"<title>(.*?)</title>", side, re.S)
+    titel = _ren_html(m.group(1)).replace(" — Watchtower ONLINE LIBRARY", "") if m else ""
+    h = re.search(r"#h=(\d+)(?::\d+)?(?:-(\d+))?", endelig)
+    if not h:
+        return titel, ""
+    fra, til = int(h.group(1)), int(h.group(2) or h.group(1))
+    if til > fra:
+        til -= 1  # "22:0-23:0" betyder fra paragraf 22 til starten af 23
+    dele = []
+    for m in re.finditer(r'<(p|h\d|li)\b[^>]*data-pid="(\d+)"[^>]*>(.*?)</\1>', side, re.S):
+        if fra <= int(m.group(2)) <= til:
+            dele.append(_ren_html(m.group(3)))
+    return titel, "\n".join(d for d in dele if d)[:maks]
+
+
+def kilder_som_tekst(side: str) -> str:
+    """Teksten fra alle henvisninger på siden, til at bygge svarene på."""
+    ud = ["", "# Kilder der henvises til", ""]
+    for navn, url in find_henvisninger(side):
+        try:
+            titel, tekst = hent_henvisning(url)
+        except OSError as e:
+            titel, tekst = "", f"(kunne ikke hentes: {e})"
+        if tekst:
+            ud += [f"## {navn} – {titel}", tekst, ""]
+    return "\n".join(ud)
+
+
 def ugens_url(dato: dt.date) -> str:
     år, uge, _ = dato.isocalendar()
     return f"{WOL}/{SPROG.format(side='meetings')}/{år}/{uge}"
@@ -292,6 +346,8 @@ kan vælge et punkt der ikke allerede er sagt:
   beslægtet bibelsk eksempel. Kun fakta du er helt sikker på. Spring over hvis intet passer.
 - Spørgsmålene i rammen til sidst: 1 mulighed hver (ingen "Interessant").
 - Ren tekst uden Markdown, for svaret skal stå i et tekstfelt i appen.
+- Står der en henvisning ved spørgsmålet (fx "w05 15/3 28 § 3"), finder du teksten under
+  "Kilder der henvises til". Byg svaret på den kilde, med dens forklaringer og fakta.
 
 Giv svar til hvert eneste felt-id."""
 
@@ -314,7 +370,7 @@ SKEMA = {
 }
 
 
-def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium") -> dict:
+def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium", kilder: str = "") -> dict:
     """Returnerer {felt-id: svar}."""
     try:
         import anthropic
@@ -330,7 +386,7 @@ def lav_svar(art: Artikel, model: str = MODEL, effort: str = "medium") -> dict:
         output_config={"effort": effort, "format": {"type": "json_schema", "schema": SKEMA}},
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
-        messages=[{"role": "user", "content": som_tekst(art, felter=True)}],
+        messages=[{"role": "user", "content": som_tekst(art, felter=True) + kilder}],
     ) as stream:
         besked = stream.get_final_message()
     if besked.stop_reason == "refusal":
@@ -453,6 +509,8 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--skabelon", help="Gem en tom svar-skabelon (JSON) med alle felter og spørgsmål")
     p.add_argument("--kun-spørgsmål", "--kun-sporgsmaal", dest="kun", action="store_true",
                    help="Vis kun spørgsmål og paragraffer – ingen AI-svar")
+    p.add_argument("--kilder", action="store_true",
+                   help="Hent også teksten fra henvisningerne (fx w05 15/3 28 § 3)")
     p.add_argument("--ud", help="Gem svarene som tekst i denne fil (.md eller .json)")
     p.add_argument("--model", default=MODEL, help=f"Claude-model (standard: {MODEL})")
     p.add_argument("--grundighed", default="medium", choices=["low", "medium", "high"],
@@ -488,7 +546,8 @@ def main(argv: Optional[list] = None) -> int:
         else:
             dato = dt.date.fromisoformat(args.dato) if args.dato else dt.date.today()
             url = find_del_url(dato, args.del_)
-        art = parse_artikel(hent(url), url)
+        side = hent(url)
+        art = parse_artikel(side, url)
         print(f"{art.titel} ({art.uge})\n{url}\n", file=sys.stderr)
 
         if args.skabelon:
@@ -502,6 +561,8 @@ def main(argv: Optional[list] = None) -> int:
 
         if args.kun:
             tekst = som_tekst(art)
+            if args.kilder:
+                tekst += kilder_som_tekst(side)
             if args.ud:
                 open(args.ud, "w", encoding="utf-8").write(tekst)
             else:
@@ -511,7 +572,7 @@ def main(argv: Optional[list] = None) -> int:
         if args.svar_fil:
             svar = fil_data.get("svar", fil_data) if isinstance(fil_data, dict) else fil_data
         else:
-            svar = lav_svar(art, args.model, args.grundighed)
+            svar = lav_svar(art, args.model, args.grundighed, kilder_som_tekst(side))
         mangler = [s.tekst for s in art.alle_felter() if not svar.get(s.felt)]
         if mangler:
             print(f"Advarsel: intet svar til {len(mangler)} spørgsmål.", file=sys.stderr)

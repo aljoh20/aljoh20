@@ -2,10 +2,10 @@
 
 
 **Eze 4:12-15 – Hvad lærer vi af at Jehova var villig til at lytte til Ezekiel? (w94 1/8 13 § 14-15)**
-- Jehova bad Ezekiel bage brød over menneskeafføring, men da Ezekiel fortalte at han aldrig havde gjort sig uren, lyttede Jehova og lod ham bruge kogødning i stedet. Det viser at Jehova er rimelig og tager vores bekymringer alvorligt.
-- Vi kan roligt fortælle Jehova ærligt hvordan vi har det i bøn. Han bliver ikke vred når vi åbner os, men han lytter og tager hensyn, ligesom han gjorde med Ezekiel.
-- Det er også et godt eksempel for ældste og forældre. Når Jehova, som har al magt, er villig til at lytte og ændre noget, kan vi også lytte og være rimelige over for andre.
-- Interessant: Tørret kogødning er faktisk stadig et meget almindeligt brændsel i mange dele af verden, for eksempel i Indien. Det brænder jævnt og længe, så det var en praktisk løsning Jehova gav Ezekiel.
+- Jehova bad Ezekiel tilberede sin mad over menneskeekskrementer, men det var for meget for Ezekiel, og han bad om at slippe. Jehova så ikke stort på hans indvendinger eller kaldte dem urimelige. Han lod ham bruge kvæggødning i stedet. Det viser at Jehova er rimelig.
+- Det viser også Jehovas ydmyghed, som Salme 18:35 nævner. Selvom han er så stor, lytter han tålmodigt til ufuldkomne mennesker og ændrer endda nogle gange sin handlemåde. Han lod for eksempel også Abraham gå i forbøn for Sodoma og Gomorra.
+- Jehova sætter et eksempel for os. Ældste, forældre og alle vi andre bør også være parate til at lytte til andre og give efter når det er rimeligt og muligt. Jakob 1:19 siger at vi skal være hurtige til at lytte.
+- Interessant: Kvæggødning er den dag i dag en almindelig form for brændsel i mange lande. Så det Jehova tillod Ezekiel, var en helt praktisk løsning som mange mennesker stadig bruger.
 
 **Hvilke åndelige perler har du fundet i ugens bibellæsning?**
 - Ezekiel 3:3: Ezekiel spiste bogrullen, og den smagte sødt som honning, selvom budskabet var fuldt af advarsler. Det lærer mig at når vi virkelig tager Guds ord til os og forstår hvorfor Jehova siger det han gør, så bliver det en glæde at fortælle det videre, også når budskabet er alvorligt og ikke alle vil høre det.
