@@ -108,7 +108,7 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(manifest["userDataBackup"]["hash"], hashlib.sha256(data).hexdigest())
         sted = con.execute("SELECT LocationId, IssueTagNumber, MepsLanguage, KeySymbol, Title "
                            "FROM Location WHERE DocumentId=123").fetchone()
-        self.assertEqual(sted[1:], (20261100, 7, "w", ""))
+        self.assertEqual(sted[1:], (20261100, None, "w", ""))
         felter = dict(con.execute("SELECT TextTag, Value FROM InputField WHERE LocationId=?",
                                   (sted[0],)).fetchall())
         self.assertEqual(felter, {"tt47": "Gud er kærlighed.", "tt26": "Kærlighed."})

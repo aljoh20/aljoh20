@@ -31,7 +31,6 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
-from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Optional
@@ -352,34 +351,20 @@ def _tidsstempel() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _sprog(db: sqlite3.Connection) -> int:
-    """Find sprog-id (MepsLanguage) ud fra de publikationer der allerede er i backuppen."""
-    rækker = db.execute(
-        "SELECT MepsLanguage, COUNT(*) FROM Location WHERE MepsLanguage IS NOT NULL "
-        "AND KeySymbol IN ('w', 'nwtsty', 'nwt', 'mwb', 'lff', 'bh') GROUP BY MepsLanguage").fetchall()
-    if not rækker:
-        rækker = db.execute("SELECT MepsLanguage, COUNT(*) FROM Location "
-                            "WHERE MepsLanguage IS NOT NULL GROUP BY MepsLanguage").fetchall()
-    if not rækker:
-        raise RuntimeError(
-            "Kan ikke se hvilket sprog din app bruger. Åbn artiklen i JW Library, skriv et "
-            "bogstav i det første svarfelt, lav en ny backup og prøv igen.")
-    return Counter({r[0]: r[1] for r in rækker}).most_common(1)[0][0]
-
-
 def _find_sted(db: sqlite3.Connection, art: Artikel) -> int:
-    # Findes dokumentet allerede i backuppen (fx fordi du har åbnet eller skrevet i det)?
+    # JW Library gemmer svarfelternes Location UDEN sprog (MepsLanguage NULL). Rækker med
+    # sprog bruges til andet (historik o.l.), og svar knyttet til dem vises ikke i appen.
     r = db.execute("SELECT LocationId FROM Location WHERE KeySymbol=? AND DocumentId=? "
-                   "AND Track IS NULL AND Type=0", (art.nøgle, art.dokument)).fetchone()
+                   "AND Track IS NULL AND Type=0 AND MepsLanguage IS NULL",
+                   (art.nøgle, art.dokument)).fetchone()
     if r:
         return r[0]
     if art.udgave is None:
         raise RuntimeError("Kunne ikke finde udgaven (måned) for dokumentet.")
-    # Appen gemmer selv Title som tom tekst for disse dokumenter
     cur = db.execute(
         "INSERT INTO Location (BookNumber, ChapterNumber, DocumentId, Track, IssueTagNumber, "
-        "KeySymbol, MepsLanguage, Type, Title) VALUES (NULL, NULL, ?, NULL, ?, ?, ?, 0, '')",
-        (art.dokument, art.udgave, art.nøgle, _sprog(db)))
+        "KeySymbol, MepsLanguage, Type, Title) VALUES (NULL, NULL, ?, NULL, ?, ?, NULL, 0, '')",
+        (art.dokument, art.udgave, art.nøgle))
     return cur.lastrowid
 
 
