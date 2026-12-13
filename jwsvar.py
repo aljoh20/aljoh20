@@ -451,6 +451,12 @@ def som_tekst(art: Artikel, felter: bool = False) -> str:
     if art.gennemgang:
         ud += [f"## {art.ramme_titel}", ""]
         ud += [f"- {ov(g)}" for g in art.gennemgang]
+    # Bokse, billedtekster og "Fokus" står ikke under et spørgsmål, men hører med til artiklen
+    vist = "\n".join(ud)
+    andet = [l for l in art.linjer if l not in vist and not re.fullmatch(r"\[tt\d+\]", l)
+             and not l.upper().startswith("SANG NR") and l not in (art.titel, art.uge, art.tema)]
+    if andet:
+        ud += ["", "## Bokse, billedtekster og andet i artiklen", ""] + andet
     return "\n".join(ud).strip() + "\n"
 
 
