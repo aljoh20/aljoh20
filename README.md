@@ -75,6 +75,7 @@ python3 jwsvar.py                         # vis svar for denne uge
 python3 jwsvar.py --dato 2026-12-13 --backup min.jwlibrary
 python3 jwsvar.py --ud svar.md            # gem som tekst (eller .json)
 python3 jwsvar.py --kun-spørgsmål         # kun artiklen, uden AI og nøgle
+python3 jwsvar.py --kun-spørgsmål --kilder  # + fodnoter, "Læs"-skriftsteder og henvisninger
 python3 jwsvar.py --del arbejdshaefte     # midtugemødet (også: bibelstudie)
 python3 jwsvar.py --svar-fil svar/2026-12-13.json --svar-fil svar/2026-12-13-bibelstudie.json \
                   --backup min.jwlibrary  # færdige svar, uden nøgle

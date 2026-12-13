@@ -61,12 +61,19 @@ def _ren_html(t: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(t)).strip()
 
 
+def _hent_med_url(url: str) -> tuple:
+    """Hent en side og returnér (endelig URL efter videresendelse, html)."""
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (jwsvar)"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.geturl(), r.read().decode("utf-8", errors="replace")
+
+
 def find_henvisninger(side: str) -> list:
-    """Alle publikations-henvisninger på siden som (navn, url) i rækkefølge."""
+    """Alle publikations-henvisninger på siden som (navn, url) i rækkefølge (ikke sange)."""
     ud, set_ = [], set()
     for m in re.finditer(r'<a href="(/da/wol/pc/[^"]+)"[^>]*>(.*?)</a>', side, re.S):
         navn = _ren_html(m.group(2))
-        if navn and m.group(1) not in set_:
+        if navn and not navn.lower().startswith("sang nr") and m.group(1) not in set_:
             set_.add(m.group(1))
             ud.append((navn, WOL + m.group(1)))
     return ud
@@ -75,9 +82,7 @@ def find_henvisninger(side: str) -> list:
 def hent_henvisning(url: str, maks: int = 4000) -> tuple:
     """Hent den tekst en henvisning peger på. wol.jw.org sender videre til dokumentet med
     #h=FRA:0-TIL:0, som er de paragraffer (data-pid) der henvises til."""
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (jwsvar)"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        endelig, side = r.geturl(), r.read().decode("utf-8", errors="replace")
+    endelig, side = _hent_med_url(url)
     m = re.search(r"<title>(.*?)</title>", side, re.S)
     titel = _ren_html(m.group(1)).replace(" — Watchtower ONLINE LIBRARY", "") if m else ""
     h = re.search(r"#h=(\d+)(?::\d+)?(?:-(\d+))?", endelig)
@@ -93,12 +98,79 @@ def hent_henvisning(url: str, maks: int = 4000) -> tuple:
     return titel, "\n".join(d for d in dele if d)[:maks]
 
 
-def kilder_som_tekst(side: str) -> str:
-    """Teksten fra alle henvisninger på siden, til at bygge svarene på."""
+def find_fodnoter(side: str) -> list:
+    """Fodnoterne i artiklen (fx "Navnene i artiklen er ændret.")."""
+    return [_ren_html(m.group(1)) for m in
+            re.finditer(r'<div[^>]*id="footnote\d+"[^>]*>(.*?)</div>', side, re.S)]
+
+
+def find_læs(side: str) -> list:
+    """Skriftsteder der læses op ("Læs ...") som (navn, url)."""
+    ud = []
+    for m in re.finditer(r'<a href="(/da/wol/bc/[^"]+)"[^>]*class="b"[^>]*>(.*?)</a>', side, re.S):
+        før = _ren_html(side[max(0, m.start() - 60):m.start()])
+        if før.endswith(("Læs", "(Læs", "– Læs")):
+            ud.append((_ren_html(m.group(2)), WOL + m.group(1)))
+    return ud
+
+
+def find_bibellæsning(side: str) -> Optional[tuple]:
+    """Ugens bibellæsning i arbejdshæftet (overskriften, fx "EZEKIEL 3-4") som (navn, url)."""
+    m = re.search(r'<h2[^>]*>\s*<a href="(/da/wol/bc/[^"]+)"[^>]*>(.*?)</a>', side, re.S)
+    return (_ren_html(m.group(2)), WOL + m.group(1)) if m else None
+
+
+def _kapitel_vers(side: str, bog: int, kap: int, fra: int, til: int) -> str:
+    starter = [(int(m.group(1)), m.start()) for m in
+               re.finditer(rf'<span id="v{bog}-{kap}-(\d+)-1"', side)]
+    slut_side = side.find("</article>")
+    ud = []
+    for n, (vers, start) in enumerate(starter):
+        if not fra <= vers <= til:
+            continue
+        slut = starter[n + 1][1] if n + 1 < len(starter) else (slut_side if slut_side > 0 else len(side))
+        stykke = side[start:slut]
+        stykke = re.sub(r'<a [^>]*class="(?:b|fn)[^"]*"[^>]*>.*?</a>', "", stykke, flags=re.S)
+        ud.append(_ren_html(stykke))
+    return " ".join(ud)
+
+
+def hent_skriftsted(url: str, maks: int = 30000) -> str:
+    """Bibelteksten et skriftsted-link peger på (kan gå over flere kapitler)."""
+    endelig, side = _hent_med_url(url)
+    m = re.search(r"#v=(\d+):(\d+):(\d+)(?:-(\d+):(\d+):(\d+))?", endelig)
+    if not m:
+        return ""
+    bog, k1, v1 = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    k2, v2 = (int(m.group(5)), int(m.group(6))) if m.group(4) else (k1, v1)
+    dele = []
+    for kap in range(k1, k2 + 1):
+        if kap != k1:
+            side = hent(f"{WOL}/da/wol/b/r9/lp-d/nwtsty/{bog}/{kap}")
+        tekst = _kapitel_vers(side, bog, kap, v1 if kap == k1 else 1, v2 if kap == k2 else 999)
+        dele.append((f"[Kapitel {kap}] " if k2 > k1 else "") + tekst)
+    return "\n".join(dele)[:maks]
+
+
+def kilder_som_tekst(side: str, maks: int = 4000) -> str:
+    """Det der henvises til på siden, til at bygge svarene på: fodnoter, skriftsteder der
+    skal læses, ugens bibellæsning (arbejdshæftet) og andre publikationer."""
     ud = ["", "# Kilder der henvises til", ""]
+    fodnoter = find_fodnoter(side)
+    if fodnoter:
+        ud += ["## Fodnoter"] + fodnoter + [""]
+    læsning = find_bibellæsning(side) if "pub-mwb" in side else None
+    skrift = ([læsning] if læsning else []) + find_læs(side)
+    for navn, url in skrift:
+        try:
+            tekst = hent_skriftsted(url)
+        except OSError as e:
+            tekst = f"(kunne ikke hentes: {e})"
+        if tekst:
+            ud += [f"## {navn}", tekst, ""]
     for navn, url in find_henvisninger(side):
         try:
-            titel, tekst = hent_henvisning(url)
+            titel, tekst = hent_henvisning(url, maks)
         except OSError as e:
             titel, tekst = "", f"(kunne ikke hentes: {e})"
         if tekst:
@@ -133,10 +205,31 @@ def find_del_url(dato: dt.date, del_: str) -> str:
         return mwb_url
     mwb = hent(mwb_url)
     i = mwb.find("Menighedsbibelstudiet")
-    m = re.search(r'href="(/da/wol/pc/[^"]+)"', mwb[i:]) if i >= 0 else None
-    if not m:
+    if i < 0:
         raise RuntimeError("Fandt ikke menighedsbibelstudiet i arbejdshæftet.")
-    return WOL + m.group(1)
+    j = mwb.find("Afsluttende bemærkninger", i)
+    links = [u for u, navn in re.findall(r'href="(/da/wol/pc/[^"]+)"[^>]*>(.*?)</a>',
+                                         mwb[i:j if j > 0 else len(mwb)], re.S)
+             if not _ren_html(navn).lower().startswith("sang nr")]
+    # Studiet kan bestå af flere links (fx "intro til sektion 2, tidslinje og kap. 22", eller
+    # "gwt bog 26 § 1-6, boks 26-A"). Vælg dokumentet med svarfelter, og husk ugens afsnit.
+    valgt, afsnit, hele = None, [], False
+    for u in links:
+        endelig, side = _hent_med_url(WOL + u)
+        m = re.search(r"/wol/d/[^/]+/[^/]+/(\d+)", endelig)
+        if not m or (valgt and m.group(1) != valgt):
+            continue
+        if not valgt and 'class="gen-field"' not in side:
+            continue
+        valgt = m.group(1)
+        h = re.search(r"#h=([\d:,-]+)", endelig)
+        if not h or int(re.match(r"\d+", h.group(1)).group()) <= 2:
+            hele = True  # linket dækker hele dokumentet
+        else:
+            afsnit.append(h.group(1))
+    if not valgt:
+        raise RuntimeError("Fandt ingen svarfelter i ugens menighedsbibelstudie.")
+    return f"{WOL}/da/wol/d/r9/lp-d/{valgt}" + ("" if hele or not afsnit else "#h=" + ",".join(afsnit))
 
 
 def find_artikel_url(uge_html: str) -> str:
@@ -230,6 +323,51 @@ def _udgave(side: str, nøgle: str = "w") -> Optional[int]:
     return None
 
 
+def _intervaller(url: str) -> list:
+    """'#h=10:0-16:0,108:0-128:0' -> [(10, 15), (108, 127)] (data-pid-intervaller)."""
+    h = re.search(r"#h=([\d:,-]+)", url)
+    ud = []
+    for del_ in (h.group(1).split(",") if h else []):
+        tal = [int(x) for x in re.findall(r"(\d+)(?::\d+)?", del_)]
+        if tal:
+            fra, til = tal[0], (tal[1] if len(tal) > 1 else tal[0])
+            ud.append((fra, til - 1 if til > fra else til))
+    return ud
+
+
+def _ugens_afsnit(blokke: list, url: str) -> Optional[set]:
+    """Hvilke blokke der hører til ugens afsnit (None = hele dokumentet). Et spørgsmål og
+    dets svarfelt hører med hvis paragraffen lige efter dem gør."""
+    iv = _intervaller(url)
+    if not iv:
+        return None
+
+    def pid(n):
+        try:
+            return int(blokke[n][1].get("data-pid") or -1)
+        except ValueError:
+            return -1
+
+    def inde(p):
+        return any(a <= p <= b for a, b in iv)
+
+    med = set()
+    for n, (tag, a, _) in enumerate(blokke):
+        if inde(pid(n)):
+            med.add(n)
+            continue
+        klasse = a.get("class", "") or ""
+        if "gen-field" in klasse or "qu" in klasse.split():
+            for m in range(n + 1, len(blokke)):
+                k2 = blokke[m][1].get("class", "") or ""
+                if "gen-field" in k2 or "qu" in k2.split():
+                    continue
+                if inde(pid(m)):
+                    med.add(n)
+                break
+    return med
+
+
 def parse_artikel(side: str, url: str = "") -> Artikel:
     p = _Parser()
     p.feed(side)
@@ -250,8 +388,11 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
     brugt: set = set()
     sidste = ""
     i_ramme = False
+    med = _ugens_afsnit(blokke, url)
     for n, (tag, a, tekst) in enumerate(blokke):
         klasse = a.get("class", "") or ""
+        if med is not None and n not in med and tag != "h1" and "contextTtl" not in klasse:
+            continue
         if "gen-field" in klasse and a.get("_felt"):
             art.linjer.append(f"[{a['_felt']}]")
             if a["_felt"] not in brugt:

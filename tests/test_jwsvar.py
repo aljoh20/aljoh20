@@ -76,6 +76,60 @@ class TestHenvisninger(unittest.TestCase):
                          [("w05 15/3 28 § 3", "https://wol.jw.org/da/wol/pc/r9/lp-d/1/2/0")])
 
 
+class TestKilder(unittest.TestCase):
+    def test_fodnoter_og_læs(self):
+        side = ('<p>Tekst. <strong>(Læs</strong> <a href="/da/wol/bc/r9/lp-d/1/4/0" data-bid="5-1" '
+                'class="b"><strong>1. Johannes 2:15, 16</strong></a><strong>).</strong> '
+                '(<a href="/da/wol/bc/r9/lp-d/1/5/0" data-bid="6-1" class="b">2. Tim. 2:26</a>)</p>'
+                '<div id="footnote1" data-fnid="1" class="fn-ref"><p data-pid="38">'
+                '<a href="#footnotesource1" class="fn-symbol">a</a> Navnene er ændret.</p></div>')
+        self.assertEqual(jwsvar.find_fodnoter(side), ["a Navnene er ændret."])
+        self.assertEqual(jwsvar.find_læs(side),
+                         [("1. Johannes 2:15, 16", "https://wol.jw.org/da/wol/bc/r9/lp-d/1/4/0")])
+
+    def test_bibellæsning(self):
+        side = ('<h2 class="x" id="p2" data-pid="2"><a href="/da/wol/bc/r9/lp-d/9/0/0" data-bid="1-1" '
+                'class="b"><strong>EZEKIEL 3-4</strong></a></h2>')
+        self.assertEqual(jwsvar.find_bibellæsning(side),
+                         ("EZEKIEL 3-4", "https://wol.jw.org/da/wol/bc/r9/lp-d/9/0/0"))
+
+    def test_vers(self):
+        kap = ('<p><span id="v62-2-15-1" class="v"><a class="vl vx vp">15 </a>Elsk ikke verden.'
+               '<a href="/x" data-bid="3" class="b">+</a> </span><span id="v62-2-16-1" class="v">'
+               '<a class="vl">16 </a>For alt<a class="fn" href="/f">*</a> i verden.</span>'
+               '<span id="v62-2-17-1" class="v">17 Og verden forsvinder.</span></p></article>')
+        self.assertEqual(jwsvar._kapitel_vers(kap, 62, 2, 15, 16), "15 Elsk ikke verden. 16 For alt i verden.")
+
+
+class TestUgensAfsnit(unittest.TestCase):
+    SIDE = """<html><body><article class="docId-55 pub-gwt">
+<h1 data-pid="2">Ezekiel</h1>
+<p class="qu" data-pid="64">1-2. Første spørgsmål?</p>
+<div class="gen-field" data-pid="65"><textarea id="tt111"></textarea></div>
+<p data-pid="10">Paragraf 1.</p>
+<p class="qu" data-pid="66">3. Andet spørgsmål?</p>
+<div class="gen-field" data-pid="67"><textarea id="tt115"></textarea></div>
+<p data-pid="12">Paragraf 3.</p>
+<h2 data-pid="36">Hvad har du lært?</h2>
+<p data-pid="38">a. Et review-spørgsmål?</p>
+<div class="gen-field" data-pid="39"><textarea id="tt43"></textarea></div>
+</article></body></html>"""
+
+    def test_intervaller(self):
+        self.assertEqual(jwsvar._intervaller("x#h=10:0-16:0,108:0-128:0"), [(10, 15), (108, 127)])
+        self.assertEqual(jwsvar._intervaller("x"), [])
+
+    def test_kun_ugens_felter(self):
+        u = "https://wol.jw.org/da/wol/d/r9/lp-d/55"
+        self.assertEqual([s.felt for s in jwsvar.parse_artikel(self.SIDE, u + "#h=10:0-11:0").alle_felter()],
+                         ["tt111"])
+        self.assertEqual([s.felt for s in jwsvar.parse_artikel(self.SIDE, u + "#h=12:0-13:0").alle_felter()],
+                         ["tt115"])
+        self.assertEqual([s.felt for s in jwsvar.parse_artikel(self.SIDE, u + "#h=36:0-60:0").alle_felter()],
+                         ["tt43"])
+        self.assertEqual(len(jwsvar.parse_artikel(self.SIDE, u).alle_felter()), 3)
+
+
 class TestBackup(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
