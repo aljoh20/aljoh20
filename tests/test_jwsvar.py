@@ -130,6 +130,28 @@ class TestUgensAfsnit(unittest.TestCase):
         self.assertEqual(len(jwsvar.parse_artikel(self.SIDE, u).alle_felter()), 3)
 
 
+class TestBilleder(unittest.TestCase):
+    SIDE = """<html><body><article class="docId-77 pub-mwb">
+<h1 data-pid="1">Uge</h1>
+<p data-pid="25">Henvis til billedet, og spørg tilhørerne:</p>
+<div id="f2"><figure><img src="x" alt="En ældre mand i et venteværelse læser om krig."></figure></div>
+<p data-pid="26">Hvad kunne du sige for at starte en samtale?</p>
+<div class="gen-field" data-pid="27"><textarea id="tt40"></textarea></div>
+<p class="qu" data-pid="30">1. Et spørgsmål?</p>
+<div><img src="y" alt="Et billede mellem spørgsmål og felt."></div>
+<div class="gen-field" data-pid="31"><textarea id="tt50"></textarea></div>
+<p data-rel-pid="[30]" data-pid="32">Paragraf.</p>
+</article></body></html>"""
+
+    def test_billedtekst_kommer_med(self):
+        art = jwsvar.parse_artikel(self.SIDE, "https://wol.jw.org/da/wol/d/r9/lp-d/77")
+        self.assertIn("Billede: En ældre mand i et venteværelse læser om krig.", art.linjer)
+        # billedet ændrer ikke hvilket spørgsmål felterne hører til
+        self.assertEqual([(s.tekst, s.felt) for s in art.alle_felter()],
+                         [("1. Et spørgsmål?", "tt50"),
+                          ("Hvad kunne du sige for at starte en samtale?", "tt40")])
+
+
 class TestBackup(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

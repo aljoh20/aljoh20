@@ -34,6 +34,7 @@
 
 **pålidelig? (1. Sam. 3:15) C**
 - Efter den urolige nat stod Samuel op og åbnede dørene til forgården, som han plejede. Han passede sine opgaver, selvom han havde det svært. Unge viser at de er pålidelige når de gør det de har lovet, også når de ikke har lyst.
+- Billedet viser en ung bror der holder styr på hvor mange rengøringsartikler der er på lager i rigssalen. Selv små opgaver giver unge en chance for at vise at man kan stole på dem, ligesom Samuel passede dørene til forgården.
 
 **Hvornår kan det være nødvendigt at unge tager mod til sig og siger noget selvom det er svært, og hvordan kan Samuels eksempel hjælpe dem?**
 - Det kan være når klassekammerater gør nar af det vi tror på, eller når en ven gør noget forkert og man burde fortælle det til forældre eller ældste. Samuel var bange, men han sagde det nødvendige ærligt og respektfuldt, og Jehova var med ham.

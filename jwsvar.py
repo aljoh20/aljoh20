@@ -281,6 +281,7 @@ class _Parser(HTMLParser):
         self.i_artikel = 0
         self.blokke: list = []   # [tag, attrs, tekstdele]
         self._stak: list = []
+        self._sidste_pid = None
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -288,9 +289,14 @@ class _Parser(HTMLParser):
             self.i_artikel += 1
         if not self.i_artikel:
             return
-        if tag == "textarea" and self._stak:
+        if tag == "img" and (a.get("alt") or "").strip():
+            # Billedbeskrivelsen (alt-teksten) gør det muligt at svare på spørgsmål om billedet.
+            self.blokke.append(["p", {"class": "billede", "data-pid": self._sidste_pid},
+                                ["Billede: " + a["alt"].strip()]])
+        elif tag == "textarea" and self._stak:
             self._stak[-1][1]["_felt"] = a.get("id")
         elif "data-pid" in a and tag in ("p", "h1", "h2", "h3", "div"):
+            self._sidste_pid = a["data-pid"]
             self._stak.append([tag, a, []])
             self.blokke.append(self._stak[-1])
         elif tag == "h2" and not self._stak:  # rammens overskrift har ingen data-pid
@@ -360,7 +366,7 @@ def _ugens_afsnit(blokke: list, url: str) -> Optional[set]:
         if "gen-field" in klasse or "qu" in klasse.split():
             for m in range(n + 1, len(blokke)):
                 k2 = blokke[m][1].get("class", "") or ""
-                if "gen-field" in k2 or "qu" in k2.split():
+                if "gen-field" in k2 or "qu" in k2.split() or k2 == "billede":
                     continue
                 if inde(pid(m)):
                     med.add(n)
@@ -393,6 +399,9 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
         klasse = a.get("class", "") or ""
         if med is not None and n not in med and tag != "h1" and "contextTtl" not in klasse:
             continue
+        if klasse == "billede":
+            art.linjer.append(tekst)
+            continue
         if "gen-field" in klasse and a.get("_felt"):
             art.linjer.append(f"[{a['_felt']}]")
             if a["_felt"] not in brugt:
@@ -401,7 +410,7 @@ def parse_artikel(side: str, url: str = "") -> Artikel:
         if tekst and tekst not in ("Dit svar", "Dine svar"):
             art.linjer.append(tekst)
             sidste = tekst
-        næste = blokke[n + 1][1] if n + 1 < len(blokke) else {}
+        næste = next((b[1] for b in blokke[n + 1:] if b[1].get("class") != "billede"), {})
         felt = næste.get("_felt") if "gen-field" in (næste.get("class") or "") else None
         if tag == "h1":
             art.titel = tekst

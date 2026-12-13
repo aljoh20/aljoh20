@@ -29,6 +29,7 @@
 **Jonatan skulle vælge om han ville være loyal mod Jehova eller mod sin far, Saul. Hvordan kunne vores loyalitet blive prøvet på lignende måde? C**
 - Vores loyalitet kan blive prøvet hvis et familiemedlem modarbejder sandheden eller har forladt den. Vi elsker familien, men ligesom Jonatan må vi sætte loyaliteten mod Jehova først.
 - Det kan også være venner eller kolleger der presser os til at gå på kompromis. Jonatan viste respekt for sin far og kæmpede endda ved hans side mod filistrene, men han støttede ikke hans onde planer. Vi kan også være respektfulde uden at gå på kompromis.
+- Billedet viser en søster hvis mand knæler foran et buddhistisk alter i deres hjem. Hun elsker og respekterer sin mand, men hun deltager ikke i hans tilbedelse. Det kræver både mod og takt at være loyal mod Jehova og samtidig en god ægtefælle.
 
 **venskab?**
 - Der var måske 30 år mellem Jonatan og David, men de blev alligevel nære venner. Gode venskaber kan altså gå på tværs af alder, når man har kærligheden til Jehova tilfælles.

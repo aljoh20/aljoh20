@@ -32,7 +32,7 @@
 **frygt? C**
 - David fokuserede ikke på hvor stor Goliat var, men på hvor stor Jehova er. Når jeg er bange, kan jeg også tænke på hvor lille mit problem er i forhold til Jehova.
 - David huskede hvordan Jehova havde reddet ham fra løven og bjørnen, og sagde: "Jehova ... vil redde mig fra denne filister." Når jeg tænker på hvordan Jehova har hjulpet mig før, får jeg mod til det jeg står over for nu.
-- David sagde: "Kampen tilhører Jehova." Fx hvis jeg er nervøs for at fortælle en kollega eller klassekammerat om min tro, kan jeg bede om hjælp og stole på at det ikke kun afhænger af mig.
+- Billedet viser en ung bror i en time hvor læreren underviser i evolution. Det kan være skræmmende at sige at man tror på en Skaber. Men ligesom David kan han huske at "kampen tilhører Jehova", og bede om mod til at forklare sin tro venligt.
 
 **forkerte ønsker?**
 - Et forkert ønske kan føles som en kæmpe vi ikke kan besejre. Men David stolede ikke på sin egen styrke. Han kom i Jehovas navn. Vi kan også bede Jehova om hjælp og bruge hans ord.

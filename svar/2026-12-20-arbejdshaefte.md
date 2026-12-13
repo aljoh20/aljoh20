@@ -19,13 +19,18 @@
 - Interessant: Ezekiel 6:14 nævner "ørkenen nær Dibla". Mange mener at der oprindeligt stod Ribla, en by i nord, fordi de hebraiske bogstaver for "d" og "r" ligner hinanden meget. I så fald beskriver verset hele landet, fra ørkenen i syd til Ribla i nord. Det var i Ribla at Nebukadnezar senere dømte kong Sidkija.
 
 **Med tanke på det du ser på billedet, hvad kunne du så sige for at starte en samtale?**
-(intet svar)
+- Jeg kunne give et oprigtigt kompliment: "Hvor har I en flot have! Man kan se at der er lagt mange timer i den." De fleste der har en velholdt have, fortæller gerne om den.
+- Elsk mennesker lektion 1 siger at hjemmet kan fortælle os noget om personen. Her er det tydeligt at han holder af naturen. Jeg kunne spørge: "Tror du at hele jorden en dag kan blive lige så smuk som din have?"
 
 **Hvilken sandhed fra Bibelen kunne du vise beboeren?**
-(intet svar)
+- Første Mosebog 2:15 fortæller at Jehova satte mennesket i Edens have "til at dyrke den og tage sig af den". Gud har fra begyndelsen ønsket at mennesker skulle bo i en smuk have og passe den.
+- Esajas 65:21, 22 siger at folk vil bygge huse og plante vingårde og selv nyde frugten. Det kan glæde en der elsker sin have, at han kan få fuld glæde af sit arbejde i den nye verden.
+- Fra tillæg A: Jorden vil aldrig blive ødelagt. Salme 104:5 siger at den aldrig i evighed vil blive flyttet fra sit sted. Så det arbejde man lægger i jorden, har en fremtid.
 
 **Hvilke gode eksempler kan vi lære af?**
-(intet svar)
+- Den unge søster i videoen står respektfuldt i klassen mens klassekammeraterne hilser flaget. Hun forstyrrer ikke og er ikke respektløs, men hun deltager ikke. Vi kan altså være neutrale og samtidig vise respekt.
+- De tre hebræere bøjede sig ikke for Nebukadnesars guldstatue. De sagde respektfuldt til kongen at de under ingen omstændigheder ville tilbede den, som Daniel 3:18 fortæller. Jehova støttede dem.
+- Interessant: De første kristne nægtede at ofre røgelse til den romerske kejser, selvom det bare var en lille handling og kunne koste dem livet. De så det som tilbedelse, og de ville kun tilbede Jehova.
 
 **Hvordan kan familier forberede sig så de ved hvad de skal gøre hvis deres neutralitet bliver sat på prøve?**
 - Familien kan bruge familiens tilbedelse til at tale om hvilke nationalistiske handlinger der er almindelige i området, for eksempel i skolen eller til sportsbegivenheder, og beslutte på forhånd hvad man vil gøre. Så bliver man ikke overrasket.
